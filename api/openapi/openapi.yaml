@@ -1,0 +1,381 @@
+openapi: 3.0.3
+info:
+  title: AI-Powered LMS API
+  version: 1.0.0
+  description: REST API for the AI LMS platform.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: {}
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+        meta: {}
+    TokenPair:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer }
+security:
+  - bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      security: []
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, full_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                full_name: { type: string }
+                role: { type: string, enum: [student, instructor] }
+      responses:
+        "201": { description: Created }
+        "409": { description: Email exists }
+  /auth/login:
+    post:
+      security: []
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: Tokens + user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /auth/refresh:
+    post:
+      security: []
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: New token pair }
+  /courses:
+    get:
+      security: []
+      summary: List published courses
+      parameters:
+        - { in: query, name: page, schema: { type: integer, default: 1 } }
+        - { in: query, name: page_size, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Paginated courses }
+    post:
+      summary: Create a course
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                price: { type: number }
+                difficulty: { type: string }
+      responses:
+        "201": { description: Course created }
+  /courses/{id}:
+    get:
+      security: []
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Course detail }
+  /courses/{id}/submit-review:
+    post:
+      summary: Submit course for approval
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Submitted }
+  /courses/{id}/publish:
+    post:
+      summary: Publish a course (admin)
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Published }
+  /courses/{id}/enroll:
+    post:
+      summary: Enroll in course
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "201": { description: Enrollment }
+  /enrollments:
+    get:
+      summary: List my enrollments
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: page_size, schema: { type: integer } }
+      responses:
+        "200": { description: Paginated }
+  /lessons/{id}/complete:
+    post:
+      summary: Mark lesson complete
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Completed }
+  /courses/{id}/assignments:
+    post:
+      summary: Create assignment (instructor)
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+                instructions: { type: string }
+                due_at: { type: string, format: date-time }
+      responses:
+        "201": { description: Created }
+  /assignments/{id}/submissions:
+    post:
+      summary: Submit assignment
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: { type: string }
+                file_url: { type: string }
+      responses:
+        "201": { description: Submitted }
+  /courses/{id}/quizzes:
+    post:
+      summary: Create quiz
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "201": { description: Created }
+  /quizzes/{id}/questions:
+    post:
+      summary: Add question
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "201": { description: Question created }
+  /quizzes/{id}/start:
+    post:
+      summary: Start a quiz attempt
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "201": { description: Attempt }
+  /attempts/{id}/submit:
+    post:
+      summary: Submit quiz attempt
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                answers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      question_id: { type: string, format: uuid }
+                      answer: { type: string }
+      responses:
+        "200": { description: Score }
+  /payments/checkout:
+    post:
+      summary: Create checkout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [course_id, provider, amount, idempotency_key]
+              properties:
+                course_id: { type: string, format: uuid }
+                provider: { type: string }
+                amount: { type: number }
+                currency: { type: string }
+                idempotency_key: { type: string }
+      responses:
+        "201": { description: Transaction }
+  /payments/webhooks/{provider}:
+    post:
+      security: []
+      summary: Payment webhook (public)
+      parameters:
+        - { in: path, name: provider, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                provider_ref: { type: string }
+      responses:
+        "200": { description: Received }
+  /notifications:
+    get:
+      summary: List my notifications
+      parameters:
+        - { in: query, name: page, schema: { type: integer } }
+        - { in: query, name: page_size, schema: { type: integer } }
+      responses:
+        "200": { description: Paginated }
+  /notifications/{id}/read:
+    post:
+      summary: Mark notification read
+      parameters:
+        - {
+            in: path,
+            name: id,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { description: Read }
+  /ai/tutor/chat:
+    post:
+      summary: Ask the AI tutor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [course_id, question]
+              properties:
+                course_id: { type: string, format: uuid }
+                question: { type: string }
+                history:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role: { type: string }
+                      content: { type: string }
+      responses:
+        "200": { description: Grounded answer + sources }
+  /ai/knowledge/documents:
+    post:
+      summary: Upload document for RAG ingestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [course_id, title, content]
+              properties:
+                course_id: { type: string, format: uuid }
+                lesson_id: { type: string, format: uuid }
+                title: { type: string }
+                content: { type: string }
+      responses:
+        "202": { description: Accepted — processing async }
