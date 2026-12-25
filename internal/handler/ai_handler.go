@@ -1,37 +1,37 @@
-package handler
+// --- appended to AIHandler ---
 
-import (
-	"net/http"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	"github.com/yourorg/ai-lms/internal/ai/provider"
-	"github.com/yourorg/ai-lms/internal/ai/rag"
-	"github.com/yourorg/ai-lms/internal/pkg/response"
-)
-
-type AIHandler struct {
-	tutor *rag.Tutor
+type documentUploadReq struct {
+	CourseID uuid.UUID `json:"course_id" binding:"required"`
+	LessonID *uuid.UUID `json:"lesson_id"`
+	Title    string    `json:"title" binding:"required"`
+	Content  string    `json:"content" binding:"required"`
 }
 
-func NewAIHandler(tutor *rag.Tutor) *AIHandler { return &AIHandler{tutor: tutor} }
-
-type tutorChatReq struct {
-	CourseID uuid.UUID              `json:"course_id" binding:"required"`
-	Question string                 `json:"question" binding:"required"`
-	History  []provider.ChatMessage `json:"history"`
-}
-
-func (h *AIHandler) TutorChat(c *gin.Context) {
-	var req tutorChatReq
+func (h *AIHandler) UploadDocument(c *gin.Context) {
+	var req documentUploadReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Error(c, http.StatusBadRequest, "validation_error", err.Error())
 		return
 	}
-	ans, err := h.tutor.Ask(c.Request.Context(), req.CourseID, req.History, req.Question)
-	if err != nil {
-		response.Error(c, http.StatusInternalServerError, "ai_failed", err.Error())
+	// create AIDocument record
+	doc := &domain.AIDocument{
+		CourseID:  req.CourseID,
+		LessonID:  req.LessonID,
+		Title:     req.Title,
+		Status:    "pending",
+	}
+	if err := h.db.WithContext(c.Request.Context()).Create(doc).Error; err != nil {
+		response.Error(c, http.StatusInternalServerError, "create_failed", err.Error())
 		return
 	}
-	response.Success(c, http.StatusOK, ans)
+	// publish event for worker
+	_ = h.queue.Publish(c.Request.Context(), "document.uploaded", map[string]interface{}{
+		"document_id": doc.ID,
+		"course_id":   doc.CourseID,
+		"text":        req.Content,
+	})
+	response.Success(c, http.StatusAccepted, gin.H{
+		"document_id": doc.ID,
+		"status":      "pending",
+	})
 }
